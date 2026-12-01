@@ -90,16 +90,18 @@ Route::middleware('role')->group(function () {
         ->middleware('role:keuangan')
         ->name('assets.depreciate');
 
-    // Jurnal Umum, Buku Besar, Laporan Keuangan & Bagi Hasil 20:80
+    // Catatan Kas Otomatis, Ringkasan Pos, Untung & Rugi, dan Bagi Hasil 80:20 (Mode Sederhana Non-Akuntansi)
     Route::middleware('role:pemilik,manajer,keuangan')->group(function () {
         Route::get('/journals', [JournalProfitSharingController::class, 'journalsIndex'])->name('journals.index');
+        Route::get('/cashbook', [JournalProfitSharingController::class, 'journalsIndex'])->name('cashbook.index');
         Route::get('/ledger', [GeneralLedgerController::class, 'index'])->name('ledger.index');
+        Route::get('/ringkasan-kas', [GeneralLedgerController::class, 'index'])->name('ringkasan-kas.index');
         Route::get('/reports', [GeneralLedgerController::class, 'reports'])->name('reports.index');
+        Route::get('/untung-rugi', [GeneralLedgerController::class, 'reports'])->name('untung-rugi.index');
         Route::get('/profit-sharing', [JournalProfitSharingController::class, 'profitSharingIndex'])->name('profit-sharing.index');
         Route::get('/profit-sharing/{profitSharing}/bap', [JournalProfitSharingController::class, 'printBap'])->name('profit-sharing.bap');
     });
     Route::middleware('role:keuangan')->group(function () {
-        Route::post('/journals', [JournalProfitSharingController::class, 'storeJournal'])->name('journals.store');
         Route::get('/ledger/export', [GeneralLedgerController::class, 'export'])->name('ledger.export');
         Route::post('/profit-sharing/calculate', [JournalProfitSharingController::class, 'calculateProfitSharing'])->name('profit-sharing.calculate');
         Route::get('/profit-sharing/{periodMonth}/export', [JournalProfitSharingController::class, 'exportExcel'])->name('profit-sharing.export');

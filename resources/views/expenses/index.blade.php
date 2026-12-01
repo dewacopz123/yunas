@@ -22,11 +22,11 @@
     .pagination-links .active { background: var(--accent); color: #020617; font-weight: 700; border-color: var(--accent); }
 </style>
 
-<h2>Modul Expense (Master-Detail Pembelian & Rincian Barang)</h2>
+<h2>Pengeluaran & Belanja Studio (1 Nota / Banyak Barang)</h2>
 
 @if(auth('web')->user()->hasRole(['manajer', 'keuangan']))
 <div class="card">
-    <h3 style="margin-top:0;">Input Pengeluaran (1 Nota / Multi-Barang)</h3>
+    <h3 style="margin-top:0;">Catat Pengeluaran Baru</h3>
     <form method="POST" action="{{ route('expenses.store') }}" id="expense-create-form">
         @csrf
         <div class="row" style="margin-bottom:14px;">
@@ -36,7 +36,7 @@
             </div>
             <div class="col">
                 <label>Kategori</label>
-                <input type="text" name="category" value="{{ old('category') }}" placeholder="Operasional Studio / Tenaga Lepas" required>
+                <input type="text" name="category" value="{{ old('category') }}" placeholder="Belanja Studio / Upah Freelance" required>
             </div>
             <div class="col">
                 <label>Deskripsi Nota</label>
@@ -49,14 +49,14 @@
         </div>
 
         <div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
-            <strong style="font-size:13px;color:var(--muted);">Detail Barang dalam Pembelian Ini (`TB_T_EXPENSE_ITEMS`)</strong>
+            <strong style="font-size:13px;color:var(--muted);">Daftar Barang dalam 1 Nota Pembelian Ini</strong>
             <button type="button" class="btn-sm btn-warn" id="add-expense-item-btn">+ Tambah Barang</button>
         </div>
 
         <table class="exp-detail-table" id="expense-items-input-table">
             <thead>
                 <tr>
-                    <th style="width:24%;">Pos COA</th>
+                    <th style="width:24%;">Jenis Pengeluaran</th>
                     <th style="width:32%;">Nama Barang / Jasa</th>
                     <th style="width:10%;">Qty</th>
                     <th style="width:16%;">Harga Satuan</th>
@@ -69,7 +69,9 @@
                     <td>
                         <select name="items[0][coa_code]" required>
                             @foreach($expenseCoas as $coa)
-                                <option value="{{ $coa->account_code }}">{{ $coa->account_code }} - {{ $coa->account_name }}</option>
+                                <option value="{{ $coa->account_code }}">
+                                    {{ $coa->account_code === '5-102' ? 'Upah Tenaga Lepas (Freelance)' : 'Belanja Operasional Studio' }}
+                                </option>
                             @endforeach
                         </select>
                     </td>
@@ -134,8 +136,8 @@
                     <th>Tanggal</th>
                     <th>Kategori & Deskripsi</th>
                     <th>Total / Terbayar</th>
-                    <th>Status & Jurnal</th>
-                    <th>Aksi Header</th>
+                    <th>Status & Catatan Kas</th>
+                    <th>Aksi</th>
                 </tr>
             </thead>
             <tbody>
@@ -196,9 +198,9 @@
                                 <form method="POST" action="{{ route('expenses.pay', $expense) }}" style="display:inline-flex;gap:4px;align-items:center;">
                                     @csrf
                                     <select name="payment_method" style="width:auto;padding:4px 6px;margin-top:0;font-size:12px;">
-                                        <option value="kas">Kas (1-101)</option>
-                                        <option value="transfer">Transfer (1-102)</option>
-                                        <option value="qris">QRIS (1-102)</option>
+                                        <option value="kas">Tunai Studio</option>
+                                        <option value="transfer">Transfer Bank</option>
+                                        <option value="qris">QRIS</option>
                                     </select>
                                     <button class="btn-sm btn-ok" type="submit">Bayar</button>
                                 </form>
@@ -223,12 +225,12 @@
                                 <thead>
                                     <tr>
                                         <th style="width:45px;">#</th>
-                                        <th>Akun COA</th>
+                                        <th>Jenis Pengeluaran</th>
                                         <th>Nama Barang / Jasa</th>
                                         <th style="width:70px;text-align:right;">Qty</th>
                                         <th style="width:140px;text-align:right;">Harga Satuan</th>
                                         <th style="width:150px;text-align:right;">Subtotal</th>
-                                        <th style="width:170px;text-align:center;">Verifikasi Item</th>
+                                        <th style="width:170px;text-align:center;">Cek Barang</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -236,8 +238,7 @@
                                     <tr>
                                         <td>{{ $itemIdx + 1 }}</td>
                                         <td>
-                                            <code>{{ $item->coaAccount?->account_code }}</code>
-                                            <small style="color:var(--muted);">{{ $item->coaAccount?->account_name }}</small>
+                                            {{ $item->coaAccount?->account_code === '5-102' ? 'Upah Freelance' : 'Operasional Studio' }}
                                         </td>
                                         <td><strong>{{ $item->item_name }}</strong></td>
                                         <td style="text-align:right;">{{ number_format($item->qty, 0, ',', '.') }}</td>

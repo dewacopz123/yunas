@@ -1,89 +1,63 @@
 @extends('layouts.app')
-@section('title', 'Buku Besar (General Ledger) - Yunas Studio')
+@section('title', 'Ringkasan Pos & Dompet Keuangan - Yunas Studio')
 
 @section('content')
 <style>
     .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .badge-ok { background: rgba(34, 197, 94, .2); color: #86efac; }
-    .badge-warn { background: rgba(245, 158, 11, .2); color: #fde68a; }
-    .badge-err { background: rgba(239, 68, 68, .2); color: #fca5a5; }
+    .money-in { color: #86efac; }
+    .money-out { color: #fca5a5; }
     .btn-sm { padding: 4px 10px; font-size: 12px; }
     .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
-    .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
-    .active-coa-row { background: rgba(56, 189, 248, .12); }
+    .badge-warn { background: rgba(245, 158, 11, .2); color: #fde68a; }
+    .active-row { background: rgba(56, 189, 248, .12); }
 </style>
-
-@php
-    $typeLabels = [
-        'aset' => 'Aset',
-        'kwj' => 'Kewajiban',
-        'eku' => 'Ekuitas',
-        'pnd' => 'Pendapatan',
-        'bbn' => 'Beban',
-    ];
-@endphp
 
 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
     <div>
-        <h2 style="margin:0;">Buku Besar (General Ledger)</h2>
+        <h2 style="margin:0;">Ringkasan Dompet &amp; Pos Keuangan</h2>
         <div style="font-size:13px;color:var(--muted);">
-            Periode: <strong>{{ $startDate }}</strong> s.d. <strong>{{ $endDate }}</strong> |
-            Akun Riil: kumulatif · Akun Nominal (`4-xxx`, `5-xxx`, `3-201/3-202`): reset tiap awal tahun buku (YTD)
+            Periode: <strong>{{ $startDate }}</strong> s.d. <strong>{{ $endDate }}</strong> — Pantau sisa uang di tiap dompet serta total pemasukan dan pengeluaran per kategori tanpa istilah akuntansi rumit.
         </div>
     </div>
     <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap;">
-        <a class="btn btn-ghost" href="{{ route('reports.index', ['start_date' => $startDate, 'end_date' => $endDate]) }}">Laba Rugi & Neraca</a>
+        <a class="btn btn-ghost" href="{{ route('reports.index', ['start_date' => $startDate, 'end_date' => $endDate]) }}">Laporan Untung & Rugi</a>
         <button type="button" class="btn-ghost" onclick="window.print()">Cetak / PDF</button>
         @if(auth('web')->user()->hasRole(['keuangan']))
             <a class="btn btn-warn" href="{{ route('ledger.export', [
                 'start_date' => $startDate,
                 'end_date' => $endDate,
                 'coa_id' => $selectedAccount?->id,
-                'account_type' => $accountType,
             ]) }}">Export CSV / Excel</a>
         @endif
     </div>
 </div>
 
-{{-- Filter Bar --}}
+{{-- Filter Periode & Pilih Pos --}}
 <div class="card no-print">
     <form method="GET" action="{{ route('ledger.index') }}" class="row">
-        <div class="col" style="max-width:155px;">
+        <div class="col" style="max-width:160px;">
             <label style="font-size:12px;color:var(--muted);">Pilih Bulan</label>
             <input type="month" name="period_month" value="{{ $periodMonth }}" onchange="this.form.mode.value='month'; this.form.submit();">
             <input type="hidden" name="mode" value="range">
         </div>
-        <div class="col" style="max-width:155px;">
-            <label style="font-size:12px;color:var(--muted);">Tanggal Mulai</label>
+        <div class="col" style="max-width:160px;">
+            <label style="font-size:12px;color:var(--muted);">Dari Tanggal</label>
             <input type="date" name="start_date" value="{{ $startDate }}">
         </div>
-        <div class="col" style="max-width:155px;">
-            <label style="font-size:12px;color:var(--muted);">Tanggal Akhir</label>
+        <div class="col" style="max-width:160px;">
+            <label style="font-size:12px;color:var(--muted);">Sampai Tanggal</label>
             <input type="date" name="end_date" value="{{ $endDate }}">
         </div>
         <div class="col">
-            <label style="font-size:12px;color:var(--muted);">Akun COA (Detail Mutasi)</label>
+            <label style="font-size:12px;color:var(--muted);">Lihat Riwayat Pos / Dompet Tertentu</label>
             <select name="coa_id">
-                <option value="">-- Ringkasan Semua Akun (17 COA) --</option>
+                <option value="">-- Tampilkan Semua Ringkasan --</option>
                 @foreach($accounts as $acc)
                     <option value="{{ $acc->id }}" @selected($selectedAccount?->id === $acc->id)>
-                        {{ $acc->account_code }} - {{ $acc->account_name }} ({{ $acc->normal_balance }})
+                        {{ $friendlyLabels[$acc->account_code] ?? $acc->account_name }}
                     </option>
                 @endforeach
             </select>
-        </div>
-        <div class="col" style="max-width:155px;">
-            <label style="font-size:12px;color:var(--muted);">Kelompok Akun</label>
-            <select name="account_type">
-                <option value="">Semua Kelompok</option>
-                @foreach($typeLabels as $key => $label)
-                    <option value="{{ $key }}" @selected($accountType === $key)>{{ $label }} ({{ $key }})</option>
-                @endforeach
-            </select>
-        </div>
-        <div style="display:flex;align-items:center;gap:6px;padding-bottom:6px;">
-            <input type="checkbox" id="only_active" name="only_active" value="1" @checked($onlyActive) style="width:auto;margin:0;">
-            <label for="only_active" style="font-size:12.5px;white-space:nowrap;">Hanya akun aktif</label>
         </div>
         <div>
             <button type="submit">Tampilkan</button>
@@ -92,53 +66,37 @@
     </form>
 </div>
 
-{{-- Kartu Ringkasan Trial Balance --}}
+{{-- Ringkasan Saldo Cepat --}}
 <div class="grid" style="margin-bottom:18px;">
     <div class="card" style="margin-bottom:0;">
-        <div style="font-size:12px;color:var(--muted);">Total Mutasi Debit ({{ $startDate }} s.d. {{ $endDate }})</div>
-        <strong style="font-size:18px;">Rp {{ number_format($summary['totals']['period_debit'], 0, ',', '.') }}</strong>
+        <div style="font-size:12px;color:var(--muted);">Uang Tunai di Studio</div>
+        <strong style="font-size:18px;">Rp {{ number_format($summary['wallet_overview']['cash_balance'], 0, ',', '.') }}</strong>
     </div>
     <div class="card" style="margin-bottom:0;">
-        <div style="font-size:12px;color:var(--muted);">Total Mutasi Kredit ({{ $startDate }} s.d. {{ $endDate }})</div>
-        <strong style="font-size:18px;">Rp {{ number_format($summary['totals']['period_credit'], 0, ',', '.') }}</strong>
+        <div style="font-size:12px;color:var(--muted);">Uang di Bank / QRIS</div>
+        <strong style="font-size:18px;">Rp {{ number_format($summary['wallet_overview']['bank_balance'], 0, ',', '.') }}</strong>
     </div>
     <div class="card" style="margin-bottom:0;">
-        <div style="font-size:12px;color:var(--muted);">Total Saldo Akhir (Debit / Kredit)</div>
-        <strong style="font-size:15px;">D: Rp {{ number_format($summary['totals']['closing_debit'], 0, ',', '.') }}</strong><br>
-        <strong style="font-size:15px;">K: Rp {{ number_format($summary['totals']['closing_credit'], 0, ',', '.') }}</strong>
+        <div style="font-size:12px;color:var(--muted);">Total Uang Studio Saat Ini</div>
+        <strong style="font-size:18px;color:#86efac;">Rp {{ number_format($summary['wallet_overview']['total_money'], 0, ',', '.') }}</strong>
     </div>
     <div class="card" style="margin-bottom:0;">
-        <div style="font-size:12px;color:var(--muted);">Status Keseimbangan Neraca Saldo</div>
-        @if($accountType)
-            <span class="badge badge-warn" style="margin-top:6px;">Filter Kelompok: {{ $typeLabels[$accountType] ?? $accountType }}</span>
-        @elseif($summary['totals']['is_balanced'])
-            <span class="badge badge-ok" style="margin-top:6px;font-size:13px;">SEIMBANG (D = K)</span>
-        @else
-            <span class="badge badge-err" style="margin-top:6px;font-size:13px;">TIDAK SEIMBANG</span>
-        @endif
+        <div style="font-size:12px;color:var(--muted);">Titipan DP Pelanggan (Belum Lunas)</div>
+        <strong style="font-size:18px;color:#fde68a;">Rp {{ number_format($summary['wallet_overview']['dp_held'], 0, ',', '.') }}</strong>
     </div>
 </div>
 
-{{-- Detail Buku Besar Akun Terpilih --}}
-@if($accountLedger !== null)
+{{-- Riwayat Transaksi untuk Pos Terpilih --}}
+@if($selectedHistory !== null)
 <div class="card" style="border-color:var(--accent);">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
         <div>
-            <h3 style="margin:0;">
-                Buku Besar: <code>{{ $accountLedger['account']->account_code }}</code> — {{ $accountLedger['account']->account_name }}
-                <span class="badge">{{ $accountLedger['is_nominal'] ? 'Nominal (YTD)' : 'Riil (Kumulatif)' }}</span>
-            </h3>
-            <div style="font-size:12.5px;color:var(--muted);">
-                Kelompok: <strong>{{ $typeLabels[$accountLedger['account']->account_type] ?? $accountLedger['account']->account_type }}</strong> |
-                Saldo Normal: <strong>{{ $accountLedger['account']->normal_balance === 'D' ? 'Debit (D)' : 'Kredit (K)' }}</strong>
-                @if($accountLedger['account']->usage_note)
-                    | {{ $accountLedger['account']->usage_note }}
-                @endif
-            </div>
+            <h3 style="margin:0;">Riwayat: {{ $selectedHistory['label'] }}</h3>
+            @if($selectedHistory['usage_note'])
+                <div style="font-size:12.5px;color:var(--muted);">{{ $selectedHistory['usage_note'] }}</div>
+            @endif
         </div>
-        <div class="no-print">
-            <a class="btn btn-sm btn-ghost" href="{{ route('ledger.index', ['start_date' => $startDate, 'end_date' => $endDate, 'account_type' => $accountType, 'only_active' => $onlyActive ? 1 : null]) }}">Tutup Detail Akun</a>
-        </div>
+        <a class="btn btn-sm btn-ghost no-print" href="{{ route('ledger.index', ['start_date' => $startDate, 'end_date' => $endDate]) }}">Tutup Riwayat</a>
     </div>
 
     <div style="overflow-x:auto;">
@@ -146,89 +104,51 @@
             <thead>
                 <tr>
                     <th>Tanggal</th>
-                    <th>Kode Jurnal</th>
-                    <th>Ref / Sub-Ledger</th>
+                    <th>Sumber</th>
                     <th>Keterangan</th>
-                    <th class="num">Debit</th>
-                    <th class="num">Kredit</th>
-                    <th class="num">Saldo Berjalan</th>
+                    <th class="num">Bertambah (+)</th>
+                    <th class="num">Berkurang (-)</th>
+                    <th class="num">Saldo / Akumulasi</th>
                 </tr>
             </thead>
             <tbody>
-                <tr style="background:rgba(148, 163, 184, .08);">
+                <tr style="background:rgba(148,163,184,.08);">
                     <td>{{ $startDate }}</td>
-                    <td>-</td>
-                    <td><span class="badge">opening</span></td>
-                    <td><strong>Saldo Awal ({{ $accountLedger['is_nominal'] ? 'YTD s.d. sebelum ' : 'kumulatif sebelum ' }}{{ $startDate }})</strong></td>
+                    <td><span class="badge">Saldo Awal</span></td>
+                    <td><strong>Saldo sebelum {{ $startDate }}</strong></td>
                     <td class="num">-</td>
                     <td class="num">-</td>
-                    <td class="num">
-                        <strong>Rp {{ number_format(abs($accountLedger['opening_balance']), 0, ',', '.') }}</strong>
-                        <span class="badge">{{ $accountLedger['opening_side'] }}</span>
-                    </td>
+                    <td class="num"><strong>Rp {{ number_format($selectedHistory['opening_balance'], 0, ',', '.') }}</strong></td>
                 </tr>
-                @forelse($accountLedger['entries'] as $entry)
-                    @php
-                        $drillUrl = null;
-                        if (!empty($entry['transaction_code'])) {
-                            if (str_starts_with($entry['transaction_code'], 'EXP-')) {
-                                $drillUrl = route('expenses.index', ['q' => $entry['transaction_code']]);
-                            } elseif (str_starts_with($entry['transaction_code'], 'ORD-')) {
-                                $drillUrl = route('sales.index');
-                            } elseif (str_starts_with($entry['transaction_code'], 'AST-')) {
-                                $drillUrl = route('assets.index');
-                            } elseif (str_starts_with($entry['transaction_code'], 'BAP-')) {
-                                $drillUrl = route('profit-sharing.index');
-                            } elseif (str_starts_with($entry['transaction_code'], 'PAY-')) {
-                                $drillUrl = route('payrolls.index');
-                            }
-                        }
-                    @endphp
+                @forelse($selectedHistory['entries'] as $entry)
                     <tr>
-                        <td style="white-space:nowrap;">{{ $entry['journal_date'] }}</td>
+                        <td style="white-space:nowrap;">{{ $entry['date'] }}</td>
                         <td>
-                            <a href="{{ route('journals.index', ['q' => $entry['journal_code']]) }}"><strong>{{ $entry['journal_code'] }}</strong></a>
-                            @if($entry['reversed_journal_id'])
-                                <br><span class="badge badge-warn">Pembalik #{{ $entry['reversed_journal_id'] }}</span>
-                            @endif
-                        </td>
-                        <td>
-                            <span class="badge">{{ $entry['reference_type'] }}</span>
-                            @if($entry['transaction_code'])
-                                <br>
-                                @if($drillUrl)
-                                    <a href="{{ $drillUrl }}" style="font-size:12px;">{{ $entry['transaction_code'] }} &nearr;</a>
-                                @else
-                                    <small style="color:var(--muted);">{{ $entry['transaction_code'] }}</small>
-                                @endif
+                            <span class="badge">{{ $entry['source_label'] }}</span>
+                            @if($entry['is_reversal'])
+                                <span class="badge badge-warn">Pembatalan</span>
                             @endif
                         </td>
                         <td>
                             {{ $entry['description'] ?? '-' }}
-                            @if($entry['pic_name'])
-                                <br><small style="color:var(--muted);">PIC: {{ $entry['pic_name'] }}</small>
+                            @if($entry['transaction_code'])
+                                <br><small style="color:var(--muted);">Ref: {{ $entry['transaction_code'] }}</small>
                             @endif
                         </td>
-                        <td class="num">{{ $entry['debit'] > 0 ? 'Rp '.number_format($entry['debit'], 0, ',', '.') : '-' }}</td>
-                        <td class="num">{{ $entry['credit'] > 0 ? 'Rp '.number_format($entry['credit'], 0, ',', '.') : '-' }}</td>
-                        <td class="num">
-                            <strong>Rp {{ number_format(abs($entry['running_balance']), 0, ',', '.') }}</strong>
-                            <span class="badge">{{ $entry['balance_side'] }}</span>
-                        </td>
+                        <td class="num money-in">{{ $entry['added'] > 0 ? '+ Rp '.number_format($entry['added'], 0, ',', '.') : '-' }}</td>
+                        <td class="num money-out">{{ $entry['reduced'] > 0 ? '- Rp '.number_format($entry['reduced'], 0, ',', '.') : '-' }}</td>
+                        <td class="num"><strong>Rp {{ number_format($entry['running_balance'], 0, ',', '.') }}</strong></td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" style="color:var(--muted);text-align:center;">Tidak ada mutasi jurnal pada periode ini.</td></tr>
+                    <tr><td colspan="6" style="color:var(--muted);text-align:center;">Belum ada transaksi pada periode ini.</td></tr>
                 @endforelse
             </tbody>
             <tfoot>
                 <tr style="background:#0b1220;font-weight:700;">
-                    <td colspan="4" style="text-align:right;">Total Mutasi & Saldo Akhir ({{ $accountLedger['account']->account_code }})</td>
-                    <td class="num">Rp {{ number_format($accountLedger['period_debit'], 0, ',', '.') }}</td>
-                    <td class="num">Rp {{ number_format($accountLedger['period_credit'], 0, ',', '.') }}</td>
-                    <td class="num">
-                        Rp {{ number_format(abs($accountLedger['closing_balance']), 0, ',', '.') }}
-                        <span class="badge badge-ok">{{ $accountLedger['closing_side'] }}</span>
-                    </td>
+                    <td colspan="3" style="text-align:right;">Total Periode & Saldo Akhir</td>
+                    <td class="num money-in">+ Rp {{ number_format($selectedHistory['total_added'], 0, ',', '.') }}</td>
+                    <td class="num money-out">- Rp {{ number_format($selectedHistory['total_reduced'], 0, ',', '.') }}</td>
+                    <td class="num">Rp {{ number_format($selectedHistory['closing_balance'], 0, ',', '.') }}</td>
                 </tr>
             </tfoot>
         </table>
@@ -236,90 +156,97 @@
 </div>
 @endif
 
-{{-- Ringkasan Buku Besar 17 Akun COA (Neraca Saldo) --}}
+{{-- 1. Dompet & Titipan --}}
 <div class="card">
-    <h3 style="margin-top:0;">Ringkasan Buku Besar per Akun COA (Neraca Saldo)</h3>
-    <div style="overflow-x:auto;">
+    <h3 style="margin-top:0;">1. Saldo Dompet & Titipan DP Pelanggan</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Nama Dompet / Titipan</th>
+                <th class="num">Saldo Awal</th>
+                <th class="num">Masuk (+)</th>
+                <th class="num">Keluar (-)</th>
+                <th class="num">Saldo Akhir</th>
+                <th class="no-print" style="text-align:center;">Riwayat</th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach($summary['wallets'] as $item)
+            <tr class="{{ $selectedAccount?->id === $item['id'] ? 'active-row' : '' }}">
+                <td><strong>{{ $item['label'] }}</strong><br><small style="color:var(--muted);">{{ $item['usage_note'] }}</small></td>
+                <td class="num">Rp {{ number_format($item['opening'], 0, ',', '.') }}</td>
+                <td class="num money-in">+ Rp {{ number_format($item['added'], 0, ',', '.') }}</td>
+                <td class="num money-out">- Rp {{ number_format($item['reduced'], 0, ',', '.') }}</td>
+                <td class="num"><strong>Rp {{ number_format($item['closing'], 0, ',', '.') }}</strong></td>
+                <td class="no-print" style="text-align:center;">
+                    <a class="btn btn-sm {{ $selectedAccount?->id === $item['id'] ? 'btn-ok' : 'btn-ghost' }}" href="{{ route('ledger.index', ['start_date' => $startDate, 'end_date' => $endDate, 'coa_id' => $item['id']]) }}">
+                        Lihat ({{ $item['entry_count'] }})
+                    </a>
+                </td>
+            </tr>
+        @endforeach
+        </tbody>
+    </table>
+</div>
+
+{{-- 2. Pos Pemasukan & Pengeluaran --}}
+<div class="grid" style="grid-template-columns:repeat(auto-fit, minmax(460px, 1fr));">
+    <div class="card">
+        <h3 style="margin-top:0;color:#86efac;">2. Ringkasan Pemasukan Periode Ini</h3>
         <table>
-            <thead>
-                <tr>
-                    <th>Kode COA</th>
-                    <th>Nama Akun</th>
-                    <th>Sifat / Kelompok</th>
-                    <th>Normal</th>
-                    <th class="num">Saldo Awal</th>
-                    <th class="num">Mutasi Debit</th>
-                    <th class="num">Mutasi Kredit</th>
-                    <th class="num">Saldo Akhir (D)</th>
-                    <th class="num">Saldo Akhir (K)</th>
-                    <th class="no-print" style="text-align:center;">Detail</th>
-                </tr>
-            </thead>
+            <thead><tr><th>Jenis Pemasukan</th><th class="num">Total Periode</th><th class="no-print" style="text-align:center;">Detail</th></tr></thead>
             <tbody>
-            @foreach($summary['rows'] as $row)
-                @php $acc = $row['account']; @endphp
-                <tr class="{{ $selectedAccount?->id === $acc->id ? 'active-coa-row' : '' }}">
-                    <td><code>{{ $acc->account_code }}</code></td>
-                    <td>
-                        <strong>{{ $acc->account_name }}</strong>
-                        @if($acc->account_code === '5-105')
-                            <span class="badge badge-warn">Non-Kas</span>
-                        @endif
-                    </td>
-                    <td>
-                        {{ $typeLabels[$acc->account_type] ?? $acc->account_type }}
-                        <br><small style="color:var(--muted);">{{ $row['is_nominal'] ? 'Nominal (YTD)' : 'Riil' }}</small>
-                    </td>
-                    <td><span class="badge">{{ $acc->normal_balance }}</span></td>
-                    <td class="num">
-                        Rp {{ number_format(abs($row['opening_balance']), 0, ',', '.') }}
-                        @if($row['opening_balance'] < 0)
-                            <small style="color:var(--warn);">({{ $acc->normal_balance === 'D' ? 'K' : 'D' }})</small>
-                        @endif
-                    </td>
-                    <td class="num">Rp {{ number_format($row['period_debit'], 0, ',', '.') }}</td>
-                    <td class="num">Rp {{ number_format($row['period_credit'], 0, ',', '.') }}</td>
-                    <td class="num">{{ $row['closing_debit'] > 0 ? 'Rp '.number_format($row['closing_debit'], 0, ',', '.') : '-' }}</td>
-                    <td class="num">{{ $row['closing_credit'] > 0 ? 'Rp '.number_format($row['closing_credit'], 0, ',', '.') : '-' }}</td>
+            @foreach($summary['income_categories'] as $item)
+                <tr class="{{ $selectedAccount?->id === $item['id'] ? 'active-row' : '' }}">
+                    <td><strong>{{ $item['label'] }}</strong></td>
+                    <td class="num money-in"><strong>Rp {{ number_format($item['net_period'], 0, ',', '.') }}</strong></td>
                     <td class="no-print" style="text-align:center;">
-                        <a class="btn btn-sm {{ $selectedAccount?->id === $acc->id ? 'btn-ok' : 'btn-ghost' }}" href="{{ route('ledger.index', [
-                            'start_date' => $startDate,
-                            'end_date' => $endDate,
-                            'coa_id' => $acc->id,
-                            'account_type' => $accountType,
-                            'only_active' => $onlyActive ? 1 : null,
-                        ]) }}">
-                            Mutasi ({{ $row['entry_count'] }})
-                        </a>
+                        <a class="btn btn-sm btn-ghost" href="{{ route('ledger.index', ['start_date' => $startDate, 'end_date' => $endDate, 'coa_id' => $item['id']]) }}">Lihat ({{ $item['entry_count'] }})</a>
                     </td>
                 </tr>
             @endforeach
-            @if($accountType === null && abs($summary['prior_retained_earnings']) > 0)
-                <tr style="background:rgba(148,163,184,.08);">
-                    <td><code>RE-PREV</code></td>
-                    <td><strong>Laba Ditahan Tahun Buku Sebelumnya</strong></td>
-                    <td>Ekuitas (Otomatis)</td>
-                    <td><span class="badge">K</span></td>
-                    <td class="num">Rp {{ number_format(abs($summary['prior_retained_earnings']), 0, ',', '.') }}</td>
-                    <td class="num">-</td>
-                    <td class="num">-</td>
-                    <td class="num">{{ $summary['prior_retained_earnings'] < 0 ? 'Rp '.number_format(abs($summary['prior_retained_earnings']), 0, ',', '.') : '-' }}</td>
-                    <td class="num">{{ $summary['prior_retained_earnings'] > 0 ? 'Rp '.number_format($summary['prior_retained_earnings'], 0, ',', '.') : '-' }}</td>
-                    <td class="no-print" style="text-align:center;">-</td>
-                </tr>
-            @endif
             </tbody>
-            <tfoot>
-                <tr style="background:#0b1220;font-weight:700;">
-                    <td colspan="5" style="text-align:right;">TOTAL</td>
-                    <td class="num">Rp {{ number_format($summary['totals']['period_debit'], 0, ',', '.') }}</td>
-                    <td class="num">Rp {{ number_format($summary['totals']['period_credit'], 0, ',', '.') }}</td>
-                    <td class="num">Rp {{ number_format($summary['totals']['closing_debit'], 0, ',', '.') }}</td>
-                    <td class="num">Rp {{ number_format($summary['totals']['closing_credit'], 0, ',', '.') }}</td>
-                    <td class="no-print"></td>
-                </tr>
-            </tfoot>
         </table>
     </div>
+
+    <div class="card">
+        <h3 style="margin-top:0;color:#fca5a5;">3. Ringkasan Pengeluaran & Bagi Hasil</h3>
+        <table>
+            <thead><tr><th>Jenis Pengeluaran</th><th class="num">Total Periode</th><th class="no-print" style="text-align:center;">Detail</th></tr></thead>
+            <tbody>
+            @foreach($summary['expense_categories'] as $item)
+                <tr class="{{ $selectedAccount?->id === $item['id'] ? 'active-row' : '' }}">
+                    <td><strong>{{ $item['label'] }}</strong></td>
+                    <td class="num money-out"><strong>Rp {{ number_format($item['net_period'], 0, ',', '.') }}</strong></td>
+                    <td class="no-print" style="text-align:center;">
+                        <a class="btn btn-sm btn-ghost" href="{{ route('ledger.index', ['start_date' => $startDate, 'end_date' => $endDate, 'coa_id' => $item['id']]) }}">Lihat ({{ $item['entry_count'] }})</a>
+                    </td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{{-- 4. Catatan Peralatan & Modal (Info Non-Tunai) --}}
+<div class="card">
+    <h3 style="margin-top:0;">4. Catatan Peralatan Studio & Modal Pemilik (Non-Tunai)</h3>
+    <table>
+        <thead><tr><th>Pos Catatan</th><th class="num">Total Akumulasi</th><th class="no-print" style="text-align:center;">Detail</th></tr></thead>
+        <tbody>
+        @foreach($summary['other_categories'] as $item)
+            <tr class="{{ $selectedAccount?->id === $item['id'] ? 'active-row' : '' }}">
+                <td>
+                    <strong>{{ $item['label'] }}</strong>
+                    @if($item['is_non_cash'])<span class="badge badge-warn">Info Non-Tunai</span>@endif
+                </td>
+                <td class="num">Rp {{ number_format($item['closing'], 0, ',', '.') }}</td>
+                <td class="no-print" style="text-align:center;">
+                    <a class="btn btn-sm btn-ghost" href="{{ route('ledger.index', ['start_date' => $startDate, 'end_date' => $endDate, 'coa_id' => $item['id']]) }}">Lihat ({{ $item['entry_count'] }})</a>
+                </td>
+            </tr>
+        @endforeach
+        </tbody>
+    </table>
 </div>
 @endsection

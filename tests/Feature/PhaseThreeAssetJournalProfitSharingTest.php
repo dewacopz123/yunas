@@ -195,63 +195,38 @@ class PhaseThreeAssetJournalProfitSharingTest extends TestCase
         $this->assertSame('0.00', $lossDraft->manager_share_20);
     }
 
-    public function test_journal_displays_debit_and_credit_account_fields_and_creates_manual_entry(): void
+    public function test_cashbook_is_auto_generated_without_manual_journal_input_or_accounting_jargon(): void
     {
-        $kasId = \App\Models\CoaAccount::query()->where('account_code', '1-101')->value('id');
-        $modalId = \App\Models\CoaAccount::query()->where('account_code', '3-101')->value('id');
-
-        // Hanya peran keuangan yang boleh membuat jurnal manual lewat form
-        $this->actingAs($this->manajer, 'web')->post('/journals', [
-            'journal_date' => '2026-11-30',
-            'reference_type' => 'adj',
-            'debit_coa_id' => $kasId,
-            'credit_coa_id' => $modalId,
-            'amount' => 1000000,
-            'description' => 'Setoran modal tambahan',
-        ])->assertForbidden();
-
-        // Akun debit dan kredit tidak boleh sama
+        // Input jurnal manual di /journals dinonaktifkan pada branch non-standart
         $this->actingAs($this->keuangan, 'web')->post('/journals', [
             'journal_date' => '2026-11-30',
-            'reference_type' => 'adj',
-            'debit_coa_id' => $kasId,
-            'credit_coa_id' => $kasId,
-            'amount' => 500000,
-            'description' => 'Invalid sama akun',
-        ])->assertSessionHasErrors('credit_coa_id');
+            'description' => 'Tidak boleh input manual',
+        ])->assertStatus(405);
 
-        // Keuangan mencatat jurnal dengan field debit_coa_id & credit_coa_id
-        $this->actingAs($this->keuangan, 'web')->post('/journals', [
+        // Catatan kas bertambah otomatis dari transaksi modul lain
+        $this->journalService->createBalancedJournal([
             'journal_date' => '2026-11-30',
-            'reference_type' => 'adj',
-            'debit_coa_id' => $kasId,
-            'credit_coa_id' => $modalId,
-            'amount' => 1500000,
-            'transaction_code' => 'ADJ-001',
-            'pic_name' => 'Owner Yunas',
-            'description' => 'Setoran tambahan kas studio',
-        ])->assertRedirect('/journals');
-
-        $journal = Journal::with('lines.coaAccount')->latest('id')->firstOrFail();
-        $this->assertTrue($journal->is_balanced);
-        $this->assertCount(1, $journal->debitLines());
-        $this->assertCount(1, $journal->creditLines());
-        $this->assertSame('1-101', $journal->debitLines()->first()->coaAccount->account_code);
-        $this->assertSame('3-101', $journal->creditLines()->first()->coaAccount->account_code);
-
-        $this->assertDatabaseHas('TB_T_AUDIT_LOGS', [
-            'action' => 'create_manual_journal',
-            'entity_id' => $journal->id,
+            'reference_type' => 'sale',
+            'transaction_code' => 'ORD-AUTO-01',
+            'description' => 'Pembayaran lunas paket foto',
+            'created_by' => $this->keuangan->id,
+        ], [
+            ['account_code' => '1-101', 'debit' => 1500000, 'credit' => 0],
+            ['account_code' => '4-101', 'debit' => 0, 'credit' => 1500000],
         ]);
 
-        // Halaman /journals menampilkan kolom Debit Account & Credit Account
+        // Halaman /journals & /cashbook memakai bahasa orang awam tanpa Debit/Kredit/COA
         $this->actingAs($this->keuangan, 'web')
-            ->get('/journals')
+            ->get('/journals?period_month=2026-11')
             ->assertOk()
-            ->assertSee('Debit Account')
-            ->assertSee('Credit Account')
-            ->assertSee('Kas Studio')
-            ->assertSee('Modal Pemilik')
-            ->assertSee('1.500.000');
+            ->assertSee('Catatan Kas Harian (Otomatis)')
+            ->assertSee('Uang Masuk (+)')
+            ->assertSee('Uang Keluar (-)')
+            ->assertSee('Tunai Studio')
+            ->assertSee('1.500.000')
+            ->assertDontSee('Debit Account')
+            ->assertDontSee('Credit Account');
+
+        $this->actingAs($this->owner, 'web')->get('/cashbook?period_month=2026-11')->assertOk();
     }
 }

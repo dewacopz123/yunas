@@ -137,34 +137,35 @@ class GeneralLedgerTest extends TestCase
     {
         $kas = CoaAccount::query()->where('account_code', '1-101')->firstOrFail();
 
-        // Pemilik, Manajer, Keuangan boleh mengakses Buku Besar
+        // Pemilik, Manajer, Keuangan boleh mengakses Ringkasan Pos (mode sederhana tanpa istilah akuntansi)
         $this->actingAs($this->owner, 'web')
             ->get("/ledger?period_month=2026-11&coa_id={$kas->id}")
             ->assertOk()
-            ->assertSee('Buku Besar (General Ledger)')
-            ->assertSee('1-101')
-            ->assertSee('Kas Studio');
+            ->assertSee('Ringkasan Dompet & Pos Keuangan')
+            ->assertSee('Uang Tunai di Studio')
+            ->assertDontSee('1-101')
+            ->assertDontSee('Neraca Saldo');
 
-        $this->actingAs($this->manajer, 'web')->get('/ledger')->assertOk();
+        $this->actingAs($this->manajer, 'web')->get('/ringkasan-kas')->assertOk();
         $this->actingAs($this->keuangan, 'web')->get('/ledger')->assertOk();
 
-        // Fotografer & Editor dilarang mengakses Buku Besar maupun Export
+        // Fotografer & Editor dilarang mengakses Ringkasan Pos maupun Export
         $this->actingAs($this->fotografer, 'web')->get('/ledger')->assertForbidden();
         $this->actingAs($this->editor, 'web')->get('/ledger')->assertForbidden();
         $this->actingAs($this->fotografer, 'web')->get('/ledger/export')->assertForbidden();
 
-        // Export CSV hanya untuk Keuangan
+        // Export CSV hanya untuk Keuangan (dalam format bahasa awam)
         $this->actingAs($this->manajer, 'web')->get('/ledger/export')->assertForbidden();
         $this->actingAs($this->owner, 'web')->get('/ledger/export')->assertForbidden();
 
         $this->actingAs($this->keuangan, 'web')
             ->get("/ledger/export?start_date=2026-11-01&end_date=2026-11-30&coa_id={$kas->id}")
             ->assertOk()
-            ->assertSee('Buku Besar Akun 1-101 - Kas Studio');
+            ->assertSee('Riwayat Uang Tunai di Studio - Yunas Studio');
 
         $this->actingAs($this->keuangan, 'web')
             ->get('/ledger/export?start_date=2026-11-01&end_date=2026-11-30')
             ->assertOk()
-            ->assertSee('Ringkasan Buku Besar (Neraca Saldo) Yunas Studio');
+            ->assertSee('Ringkasan Keuangan Sederhana Yunas Studio');
     }
 }

@@ -2,11 +2,11 @@
 @section('title', 'Payroll & SK Bonus - Yunas Studio')
 
 @section('content')
-<h2>Payroll (Gaji Pokok + Bonus A & Bonus B)</h2>
+<h2>Gaji & Bonus Pegawai</h2>
 
 @if(auth('web')->user()->hasRole(['keuangan']))
 <div class="card">
-    <h3 style="margin-top:0;">Hitung Payroll Bulanan Pegawai Tetap</h3>
+    <h3 style="margin-top:0;">Hitung Gaji & Bonus Bulanan</h3>
     <form method="POST" action="{{ route('payrolls.calculate') }}" class="row">
         @csrf
         <div class="col"><label>Pegawai Tetap</label><select name="user_id">@foreach($permanentStaff as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach</select></div>

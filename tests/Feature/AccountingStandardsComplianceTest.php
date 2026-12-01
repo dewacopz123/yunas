@@ -110,26 +110,25 @@ class AccountingStandardsComplianceTest extends TestCase
         $this->assertDatabaseHas('TB_T_JOURNALS', ['reversed_journal_id' => $payment->journal_id]);
     }
 
-    public function test_period_lock_blocks_posting_to_finalized_month_and_compound_journal_http_works(): void
+    public function test_period_lock_blocks_posting_to_finalized_month_and_service_supports_compound_entries(): void
     {
         $kasId = CoaAccount::query()->where('account_code', '1-101')->value('id');
         $bankId = CoaAccount::query()->where('account_code', '1-102')->value('id');
         $bbnId = CoaAccount::query()->where('account_code', '5-101')->value('id');
 
-        // Compound Journal 3 baris lewat HTTP POST /journals: Beban 500k dibayar Kas 200k + Bank 300k
-        $this->actingAs($this->keuangan, 'web')->post('/journals', [
+        // Pencatatan majemuk internal oleh service tetap berimbang
+        $cmp = $this->journalService->createBalancedJournal([
             'journal_date' => '2026-10-15',
-            'reference_type' => 'adj',
-            'transaction_code' => 'ADJ-CMP-01',
-            'description' => 'Pembayaran campuran kas & bank',
-            'lines' => [
-                ['coa_id' => $bbnId, 'debit' => 500000, 'credit' => 0],
-                ['coa_id' => $kasId, 'debit' => 0, 'credit' => 200000],
-                ['coa_id' => $bankId, 'debit' => 0, 'credit' => 300000],
-            ],
-        ])->assertRedirect('/journals');
+            'reference_type' => 'exp',
+            'transaction_code' => 'EXP-CMP-01',
+            'description' => 'Pembayaran campuran tunai & bank',
+            'created_by' => $this->keuangan->id,
+        ], [
+            ['coa_id' => $bbnId, 'debit' => 500000, 'credit' => 0],
+            ['coa_id' => $kasId, 'debit' => 0, 'credit' => 200000],
+            ['coa_id' => $bankId, 'debit' => 0, 'credit' => 300000],
+        ]);
 
-        $cmp = Journal::with('lines')->latest('id')->firstOrFail();
         $this->assertCount(3, $cmp->lines);
         $this->assertCount(1, $cmp->debitLines());
         $this->assertCount(2, $cmp->creditLines());
@@ -147,16 +146,18 @@ class AccountingStandardsComplianceTest extends TestCase
         $draft = $this->profitSharingService->calculateAndSaveDraft('2026-10');
         $this->profitSharingService->finalizeBap($draft, $this->owner->id, '2026-10-31');
 
-        // Posting baru pada periode 2026-10 yang sudah tutup buku (final) WAJIB ditolak!
-        $this->actingAs($this->keuangan, 'web')->post('/journals', [
-            'journal_date' => '2026-10-25',
-            'reference_type' => 'adj',
-            'description' => 'Coba backdate ke bulan terkunci',
-            'lines' => [
+        // Posting baru pada periode 2026-10 yang sudah final ditolak oleh engine
+        $this->assertThrows(function () use ($bbnId, $kasId): void {
+            $this->journalService->createBalancedJournal([
+                'journal_date' => '2026-10-25',
+                'reference_type' => 'exp',
+                'description' => 'Coba backdate ke bulan terkunci',
+                'created_by' => $this->keuangan->id,
+            ], [
                 ['coa_id' => $bbnId, 'debit' => 100000, 'credit' => 0],
                 ['coa_id' => $kasId, 'debit' => 0, 'credit' => 100000],
-            ],
-        ])->assertSessionHasErrors('journal');
+            ]);
+        }, InvalidArgumentException::class);
     }
 
     public function test_nominal_vs_real_fiscal_year_reset_and_balanced_financial_reports(): void
@@ -228,13 +229,17 @@ class AccountingStandardsComplianceTest extends TestCase
         $this->assertSame(15900000.0, $bs2027['total_assets']);
         $this->assertSame(-100000.0, $bs2027['prior_retained_earnings']);
 
-        // 3. Cek HTTP /reports & RBAC
+        // 3. Cek HTTP /reports & /untung-rugi (bahasa sederhana untuk orang awam) & RBAC
         $this->actingAs($this->owner, 'web')
             ->get('/reports?period_month=2026-11')
             ->assertOk()
-            ->assertSee('Laporan Keuangan Standar (SAK EMKM)')
-            ->assertSee('SEIMBANG (ASET = KEWAJIBAN + EKUITAS)');
+            ->assertSee('Laporan Untung & Rugi Sederhana')
+            ->assertSee('Untung Bersih (Uang Kas)')
+            ->assertSee('Estimasi Pembagian Untung 80:20')
+            ->assertDontSee('Kontra-Aset')
+            ->assertDontSee('KEWAJIBAN + EKUITAS');
 
+        $this->actingAs($this->owner, 'web')->get('/untung-rugi?period_month=2026-11')->assertOk();
         $this->actingAs($this->fotografer, 'web')->get('/reports')->assertForbidden();
     }
 }
